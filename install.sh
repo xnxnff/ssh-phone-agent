@@ -1,33 +1,50 @@
 #!/data/data/com.termux/files/usr/bin/bash
 
-echo "=== SSH Phone Agent Installer ==="
-echo
+set -e
 
-# تحديث الحزم
+echo "🔹 SSH Phone Agent Installer"
+
+# تحديث وتركيب متطلبات
 pkg update -y
-pkg install -y openssh git
+pkg install -y openssh tmux
 
-echo
-read -p "ادخل IP السيرفر: " SERVER_IP
-read -p "ادخل بورت SSH [2222]: " SERVER_PORT
-SERVER_PORT=${SERVER_PORT:-2222}
+# أخذ معلومات السيرفر
+read -p "📡 Server IP: " SERVER_IP
+read -p "🔌 Server Port (مثال 2222): " SERVER_PORT
+read -p "👤 Username: " SERVER_USER
 
-echo
-echo "يتم إنشاء مفاتيح SSH..."
-mkdir -p ~/.ssh
-if [ ! -f ~/.ssh/id_ed25519 ]; then
-  ssh-keygen -t ed25519 -N "" -f ~/.ssh/id_ed25519
-fi
+# إنشاء مجلد العمل
+AGENT_DIR=$HOME/.ssh-agent
+mkdir -p $AGENT_DIR
 
-echo
-echo "هذا هو المفتاح العام (انسخه للسيرفر):"
-echo "--------------------------------"
-cat ~/.ssh/id_ed25519.pub
-echo "--------------------------------"
+# إنشاء سكربت التشغيل
+cat > $AGENT_DIR/start.sh << EOF
+#!/data/data/com.termux/files/usr/bin/bash
+tmux new-session -d -s ssh-agent \\
+"ssh -o ServerAliveInterval=60 -p $SERVER_PORT $SERVER_USER@$SERVER_IP"
+EOF
 
-echo
-echo "بعد إضافة المفتاح إلى السيرفر، شغّل الاتصال بهذا الأمر:"
-echo
-echo "ssh -p $SERVER_PORT user@$SERVER_IP"
-echo
-echo "تم."
+# سكربت الإيقاف
+cat > $AGENT_DIR/stop.sh << EOF
+#!/data/data/com.termux/files/usr/bin/bash
+tmux kill-session -t ssh-agent 2>/dev/null
+EOF
+
+# سكربت الحالة
+cat > $AGENT_DIR/status.sh << EOF
+#!/data/data/com.termux/files/usr/bin/bash
+tmux has-session -t ssh-agent 2>/dev/null && echo "🟢 SSH RUNNING" || echo "🔴 STOPPED"
+EOF
+
+chmod +x $AGENT_DIR/*.sh
+
+# تشغيل مباشر
+$AGENT_DIR/start.sh
+
+echo ""
+echo "✅ تم التثبيت بنجاح"
+echo "📂 الأوامر:"
+echo "تشغيل  : ~/.ssh-agent/start.sh"
+echo "إيقاف  : ~/.ssh-agent/stop.sh"
+echo "حالة   : ~/.ssh-agent/status.sh"
+echo "🔒 الاتصال شغال بالخلفية 24/7"
